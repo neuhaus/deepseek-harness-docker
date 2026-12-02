@@ -178,6 +178,8 @@ runtime_gid=$(docker run --rm --entrypoint id "$image" -g)
 [[ "$runtime_gid" == "$smoke_gid" ]]
 docker run --rm --entrypoint node "$image" -e \
   "const p=require(require.resolve('node-pty',{paths:['/usr/local/lib/node_modules/@deepseek-ai/dsh']})); if (!p.spawn) process.exit(1)"
+docker run --rm --entrypoint node "$image" -e \
+  "require('/usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/node-addon-require-builtin').requireBuiltin('internal/modules/esm/loader')"
 
 log 'checking the Python toolchain is available in the workspace environment'
 docker run --rm --entrypoint python3 "$image" --version

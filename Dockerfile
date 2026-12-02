@@ -1,8 +1,9 @@
 # syntax=docker/dockerfile:1.7
 
-# dsh 0.2.3 requires Node ^24.22.3 || >=26.13.1. The floating 24 tag tracks
-# the newest 24.x release, which satisfies that floor.
-ARG NODE_IMAGE=node:24-bookworm-slim
+# dsh 0.2.3 requires Node ^24.22.3 || >=26.13.1. Pin the exact known-good
+# build: the require-builtin addon probes V8 internals, so a floating Node
+# patch can break startup without any dsh change.
+ARG NODE_IMAGE=node:24.22.3-bookworm-slim
 FROM ${NODE_IMAGE}
 
 ARG DSH_VERSION=0.2.3-alpha.3
@@ -22,6 +23,10 @@ ENV DSH_HOME=/home/node/.dsh \
     XDG_CACHE_HOME=/home/node/.dsh/cache \
     XDG_CONFIG_HOME=/home/node/.dsh/config \
     PATH=/home/node/.dsh/pnpm:${PATH}
+
+# Load the prebuilt addon in place. Copying it to a /tmp cache adds a runtime
+# dependency on an exec-capable /tmp and is unnecessary here.
+ENV NARB_DISABLE_NATIVE_CACHE=1
 
 # Python is needed below only so node-gyp can compile the native dsh modules.
 # After the npm install we always remove the build-only compiler (g++, make)
@@ -50,6 +55,11 @@ RUN set -eux; \
       --allow-scripts=@deepseek-ai/dsh-subprocess-local,koffi,node-pty,@google/genai,protobufjs \
       "pnpm@${PNPM_VERSION}" \
       "@deepseek-ai/dsh@${DSH_VERSION}"; \
+    node -e " \
+      const addon = require('/usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/node-addon-require-builtin'); \
+      addon.requireBuiltin('internal/modules/esm/loader'); \
+      console.log('verified the native require-builtin addon'); \
+    "; \
     npm cache clean --force; \
     apt-get purge -y --auto-remove g++ make; \
     if [ "${DSH_WITH_PYTHON}" != "1" ]; then \

@@ -6,7 +6,7 @@ services:
     build:
       context: .
       args:
-        NODE_IMAGE: ${NODE_IMAGE:-node:24-bookworm-slim}
+        NODE_IMAGE: ${NODE_IMAGE:-node:24.22.3-bookworm-slim}
         DSH_VERSION: ${DSH_VERSION:-0.2.3-alpha.3}
         PNPM_VERSION: ${PNPM_VERSION:-11.7.0}
         DSH_UID: ${DSH_UID:-1000}
