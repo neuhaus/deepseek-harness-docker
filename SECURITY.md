@@ -8,6 +8,9 @@ DeepSeek Harness can execute commands and access mounted files. Treat it as a
 local control plane:
 
 - Keep the published port bound to `127.0.0.1`.
+- dsh listens on the container's own network address, so that port is
+  reachable from the compose network as well as through the published
+  loopback port. Do not attach untrusted containers to that network.
 - Use an authenticated access layer for remote access.
 - Do not treat `DSH_TRUSTED_HOSTS` as authentication. It extends the `/api`
   host/origin fence; dsh's launch-token browser session still gates every API

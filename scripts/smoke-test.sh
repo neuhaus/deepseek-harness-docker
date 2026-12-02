@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 
 image=${1:-dsh-docker:smoke}
-expected_version=${DSH_EXPECTED_VERSION:-0.2.0-rc.2}
+expected_version=${DSH_EXPECTED_VERSION:-0.2.3-alpha.3}
 container="dsh-docker-smoke-${RANDOM}-$$"
 volume="${container}-home"
 workspace_dir=$(mktemp -d)
@@ -62,7 +62,7 @@ wait_for_web() {
       docker logs "$container" >&2
       return 1
     fi
-    endpoint=$(docker port "$container" 13080/tcp 2>/dev/null | tail -n 1 || true)
+    endpoint=$(docker port "$container" 3080/tcp 2>/dev/null | tail -n 1 || true)
     if [[ -z "$endpoint" ]]; then
       sleep 1
       continue
@@ -110,7 +110,12 @@ fetch_file() {
   if [[ -n "$cookie" ]]; then
     headers+=(--header "Cookie: $cookie")
   fi
+  # dsh 0.2.2 and later answer an authenticated read with 302 to a versioned URL
+  # (?path=..&v=..) and serves the body only when it is followed, so follow
+  # redirects the way a browser client does. Denials carry no Location, so
+  # this leaves the 401/403 assertions unchanged.
   curl --silent --show-error --max-time 5 \
+    --location \
     --header 'Sec-Fetch-Site: same-origin' \
     "${headers[@]}" \
     --url "http://${endpoint}/api/file?path=${path}" \
@@ -192,6 +197,26 @@ if docker run --rm \
   exit 1
 fi
 
+log 'checking the session store switch'
+if docker run --rm \
+  --env 'DSH_SESSION_STORE=invalid' \
+  "$image" web >/dev/null 2>&1; then
+  log 'invalid DSH_SESSION_STORE was unexpectedly accepted'
+  exit 1
+fi
+default_store_dump=$(docker run --rm "$image" web --dump-config 2>/dev/null)
+if grep -q 'id: session-persistence-sqlite' <<<"$default_store_dump"; then
+  log 'the default session store unexpectedly used the SQLite provider'
+  exit 1
+fi
+sqlite_store_dump=$(docker run --rm \
+  --env 'DSH_SESSION_STORE=sqlite' \
+  "$image" web --dump-config 2>/dev/null)
+if ! grep -q 'id: session-persistence-sqlite' <<<"$sqlite_store_dump"; then
+  log 'DSH_SESSION_STORE=sqlite did not compose the SQLite session provider'
+  exit 1
+fi
+
 docker volume create "$volume" >/dev/null
 if (( $(id -u) == 0 )); then
   chown "$runtime_uid:$runtime_gid" "$workspace_dir"
@@ -199,11 +224,12 @@ else
   chmod 0770 "$workspace_dir"
 fi
 
-log 'starting Web profile through the loopback bridge with trusted hosts'
+log 'starting the Web profile on a published loopback port with trusted hosts'
 docker run --detach \
   --name "$container" \
   --env 'DSH_TRUSTED_HOSTS=smoke.example,smoke-alt.example:8443' \
-  --publish 127.0.0.1::13080 \
+  --env 'DSH_HOST_PORT=3080' \
+  --publish 127.0.0.1::3080 \
   --volume "$volume:/home/node/.dsh" \
   --volume "$workspace_dir:/home/node/workspaces" \
   "$image" >/dev/null
@@ -212,6 +238,21 @@ wait_for_web
 
 if docker logs "$container" 2>&1 | grep -q 'opening the default browser'; then
   log 'container unexpectedly attempted to open a browser'
+  exit 1
+fi
+
+# DSH_HOST_PORT makes the entrypoint advertise the loopback root, so the
+# printed URL is the one a browser on the host can actually open.
+if ! docker logs "$container" 2>&1 | grep -qE 'dsh web: http://127\.0\.0\.1:3080/\?token='; then
+  log 'the printed URL did not advertise the published loopback port'
+  docker logs "$container" >&2
+  exit 1
+fi
+
+# The healthcheck probes the container's own address, which exercises the
+# listener-bind-address path through the /api fence.
+if ! docker exec "$container" dsh-healthcheck; then
+  log 'the bundled healthcheck failed inside the container'
   exit 1
 fi
 

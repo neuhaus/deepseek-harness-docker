@@ -19,8 +19,13 @@ The project follows the upstream
 - Ships a full Python toolchain (`python3`, `pip`, `venv`, plus `python`/`pip`
   aliases) in the image, so agents can run Python inside the bind-mounted
   workspaces. Control it with `DSH_WITH_PYTHON`.
+- Can switch session history to SQLite with `DSH_SESSION_STORE=sqlite`,
+  importing existing JSONL history on first open.
 - Publishes the service on host loopback by default and includes health checks
   and automatic restart handling.
+- Binds dsh to the container's own network address (dsh rejects wildcard
+  binds) and publishes that single port on host loopback, so no port-forwarding
+  helper process is involved.
 
 ## Requirements
 
@@ -73,9 +78,13 @@ The main settings in `.env` are:
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
-| `DSH_HOST_PORT` | Host loopback port | `3080` |
+| `DSH_HOST_PORT` | Host loopback port a browser opens | `3080` |
+| `DSH_WEB_PORT` | Port dsh listens on inside the container (the published port maps to it) | `3080` |
+| `DSH_WEB_HOST` | Concrete container address dsh binds; empty detects the container's own address | empty |
+| `DSH_PUBLIC_URL` | URL dsh advertises for the browser (display only; grants no trust) | `http://127.0.0.1:$DSH_HOST_PORT/` |
 | `DSH_WORKSPACES` | Host directory mounted as the workspace root | `./workspaces` |
 | `DSH_TRUSTED_HOSTS` | Extra browser authorities accepted by dsh | empty |
+| `DSH_SESSION_STORE` | Session history backend: `jsonl`, or `sqlite` to import existing history into SQLite on first open | `jsonl` |
 | `DSH_UID`, `DSH_GID` | Container user and group IDs | `1000` |
 | `DSH_WITH_PYTHON` | Keep a full Python toolchain (`python3`, `pip`, `venv`, plus `python`/`pip` aliases) in the image so agents can run Python inside the workspaces (`1` to keep, `0` to strip it out) | `1` |
 | `DEEPSEEK_API_KEY` | Optional provider API key | empty |
@@ -87,8 +96,26 @@ host/origin fence. The fence controls reachability only; dsh additionally
 requires its launch-token browser session (the URL dsh prints at startup)
 before any API request is served, including from trusted hosts.
 
-The service binds to `127.0.0.1` by default. To use it on a remote Docker host,
-forward the port over SSH:
+### Session storage
+
+`DSH_SESSION_STORE` selects the session history backend. The default `jsonl`
+keeps one history per Session under `sessions/` on the `dsh_home` volume.
+Setting it to `sqlite` makes the entrypoint write an overlay to
+`dsh-docker-session-store.yml` on the `dsh_home` volume and pass it to dsh with
+`--patch`, swapping in `@deepseek-ai/dsh-session-persistence-sqlite`. The
+database lands at `sessions/.segments/sessions.sqlite` on the same volume and
+existing JSONL histories are imported on first open; the database also exposes
+`session_*` views for read-only SQL queries while dsh runs.
+
+The choice is per storage root and effectively one-way: the retained JSONL
+files keep only the prefix that existed at import time, and every process using
+the volume must run the same backend. Back up or move the whole `sessions`
+directory (including `.segments`) with the container stopped.
+
+The service is published on host loopback only, by default on port 3080. dsh
+itself binds the container's own network address, so the published port is the
+only way in; the healthcheck probes that container address directly. To use it
+on a remote Docker host, forward the published port over SSH:
 
 ```sh
 ssh -N -L 3080:127.0.0.1:3080 user@your-server

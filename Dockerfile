@@ -1,9 +1,11 @@
 # syntax=docker/dockerfile:1.7
 
+# dsh 0.2.3 requires Node ^24.22.3 || >=26.13.1. The floating 24 tag tracks
+# the newest 24.x release, which satisfies that floor.
 ARG NODE_IMAGE=node:24-bookworm-slim
 FROM ${NODE_IMAGE}
 
-ARG DSH_VERSION=0.2.0-rc.2
+ARG DSH_VERSION=0.2.3-alpha.3
 ARG PNPM_VERSION=11.7.0
 
 # Keep a full Python toolchain (interpreter, pip, venv, and a `python`/`pip`
@@ -15,7 +17,6 @@ ARG DSH_WITH_PYTHON=1
 
 ENV DSH_HOME=/home/node/.dsh \
     DSH_WEB_PORT=3080 \
-    DSH_BRIDGE_PORT=13080 \
     PNPM_HOME=/home/node/.dsh/pnpm \
     NPM_CONFIG_CACHE=/home/node/.dsh/cache/npm \
     XDG_CACHE_HOME=/home/node/.dsh/cache \
@@ -44,7 +45,6 @@ RUN set -eux; \
       python3-pip \
       python3-venv \
       ripgrep \
-      socat \
       tini; \
     npm install --global --no-audit --no-fund \
       --allow-scripts=@deepseek-ai/dsh-subprocess-local,koffi,node-pty,@google/genai,protobufjs \
@@ -91,12 +91,12 @@ COPY --chmod=0755 docker/healthcheck.sh /usr/local/bin/dsh-healthcheck
 USER ${DSH_UID}:${DSH_GID}
 WORKDIR /home/node/workspaces
 
-EXPOSE 13080
+EXPOSE 3080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD ["dsh-healthcheck"]
 
-ARG IMAGE_VERSION=0.2.0-rc.2-r1
+ARG IMAGE_VERSION=0.2.3-alpha.3-r1
 
 LABEL org.opencontainers.image.title="dsh-docker" \
       org.opencontainers.image.description="Minimal, secure-by-default Docker deployment for DeepSeek Harness" \
