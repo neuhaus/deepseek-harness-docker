@@ -1,0 +1,28 @@
+# Rootless Podman overlay for compose.yaml.
+#
+#   podman-compose -f compose.yaml -f compose.podman.yaml up --detach --build
+#
+# Requires podman-compose >= 1.6.0, which replaces the base workspace mount
+# with the same container target correctly when merging Compose files.
+#
+# keep-id maps the invoking host user to the image's UID/GID 1000, so the
+# bind-mounted workspace stays writable without chowning the host directory.
+# The base image is built with the same 1000 identity to match.
+x-podman:
+  # keep-id cannot be combined with --pod, so keep this single service out of
+  # the default Pod.
+  in_pod: false
+
+services:
+  dsh:
+    build:
+      context: .
+      args:
+        DSH_UID: 1000
+        DSH_GID: 1000
+    userns_mode: "keep-id:uid=1000,gid=1000"
+    volumes:
+      - dsh_home:/home/node/.dsh
+      # :Z gives the workspace a private SELinux label on SELinux hosts and is
+      # ignored elsewhere. Point DSH_WORKSPACES at a dedicated directory.
+      - ${DSH_WORKSPACES:-./workspaces}:/workspace:Z

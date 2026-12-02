@@ -227,11 +227,15 @@ fi
 log 'starting the Web profile on a published loopback port with trusted hosts'
 docker run --detach \
   --name "$container" \
+  --env 'HOME=/workspace' \
   --env 'DSH_TRUSTED_HOSTS=smoke.example,smoke-alt.example:8443' \
   --env 'DSH_HOST_PORT=3080' \
   --publish 127.0.0.1::3080 \
   --volume "$volume:/home/node/.dsh" \
-  --volume "$workspace_dir:/home/node/workspaces" \
+  --volume "$workspace_dir:/workspace" \
+  --read-only \
+  --tmpfs /tmp:rw,noexec,nosuid,nodev,size=512m \
+  --shm-size 1g \
   "$image" >/dev/null
 
 wait_for_web
@@ -257,7 +261,7 @@ if ! docker exec "$container" dsh-healthcheck; then
 fi
 
 docker exec "$container" test -w /home/node/.dsh
-probe_path=/home/node/workspaces/.dsh-smoke-probe
+probe_path=/workspace/.dsh-smoke-probe
 docker exec "$container" sh -c "printf smoke >$probe_path"
 [[ "$(docker exec "$container" id -u)" != 0 ]]
 

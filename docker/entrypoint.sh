@@ -141,7 +141,7 @@ done
 
 append_trusted_hosts
 
-workspace=/home/node/workspaces
+workspace=/workspace
 if [[ ! -w "$workspace" ]]; then
   fail "workspace ${workspace} is not writable by uid $(id -u); rebuild with DSH_UID/DSH_GID matching the owner of the host directory (compare 'ls -ldn' on the host with the image's user)"
 fi

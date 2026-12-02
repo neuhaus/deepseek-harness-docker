@@ -10,7 +10,7 @@ ARG PNPM_VERSION=11.7.0
 
 # Keep a full Python toolchain (interpreter, pip, venv, and a `python`/`pip`
 # alias) in the runtime image so agents can run Python inside the
-# /home/node/workspaces tree. Python is always installed during the build
+# /workspace tree. Python is always installed during the build
 # because node-gyp needs it to compile the native dsh modules; this flag
 # controls whether it stays in the final image. Set to 0 to strip it back out.
 ARG DSH_WITH_PYTHON=1
@@ -82,14 +82,14 @@ RUN set -eux; \
       /home/node/.dsh/cache/npm \
       /home/node/.dsh/config \
       /home/node/.dsh/pnpm \
-      /home/node/workspaces; \
-    chown -R "${DSH_UID}:${DSH_GID}" /home/node
+      /workspace; \
+    chown -R "${DSH_UID}:${DSH_GID}" /home/node /workspace
 
 COPY --chmod=0755 docker/entrypoint.sh /usr/local/bin/dsh-entrypoint
 COPY --chmod=0755 docker/healthcheck.sh /usr/local/bin/dsh-healthcheck
 
 USER ${DSH_UID}:${DSH_GID}
-WORKDIR /home/node/workspaces
+WORKDIR /workspace
 
 EXPOSE 3080
 

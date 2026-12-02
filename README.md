@@ -12,8 +12,13 @@ The project follows the upstream
 
 - Runs as a non-root user and persists Harness state across container
   recreation.
-- Mounts a configurable host directory as the workspace root.
-- Matches the host UID/GID on Linux to preserve workspace file ownership.
+- Mounts a configurable host directory as the `/workspace` root and sets
+  `HOME=/workspace`, so the directory picker starts in writable space.
+- Runs with a read-only root filesystem: only the state volume, the workspace
+  bind, and a `noexec` `/tmp` tmpfs are writable. `/dev/shm` is sized at 1 GB
+  for tools that need shared memory.
+- Matches the host UID/GID on Linux (Docker path) to preserve workspace file
+  ownership.
 - Supports additional trusted browser authorities through
   `DSH_TRUSTED_HOSTS`.
 - Ships a full Python toolchain (`python3`, `pip`, `venv`, plus `python`/`pip`
@@ -26,11 +31,13 @@ The project follows the upstream
 - Binds dsh to the container's own network address (dsh rejects wildcard
   binds) and publishes that single port on host loopback, so no port-forwarding
   helper process is involved.
+- Runs rootless under Podman with a `keep-id` user mapping and a
+  SELinux-labelled workspace through `compose.podman.yaml`.
 
 ## Requirements
 
-- Docker Engine
-- Docker Compose v2
+- Docker Engine with Docker Compose v2, or
+- Podman 4.5+ with `podman-compose` 1.6.0+ for rootless deployment
 
 ## Usage
 
@@ -57,9 +64,8 @@ sed -i "s/^DSH_UID=.*/DSH_UID=$(id -u)/; s/^DSH_GID=.*/DSH_GID=$(id -g)/" .env
 docker compose up --detach --build
 ```
 
-Open <http://localhost:3080>, then select a workspace under
-`/home/node/workspaces`. The local `./workspaces` directory is mounted there by
-default.
+Open <http://localhost:3080>, then select a workspace under `/workspace`. The
+local `./workspaces` directory is mounted there by default.
 
 Configure a model provider in the Web UI, or set the optional provider
 variables in `.env`.
@@ -72,6 +78,35 @@ docker compose down               # Stop without deleting state
 ./scripts/smoke-test.sh            # Run the end-to-end smoke test
 ```
 
+### Rootless Podman
+
+The `compose.podman.yaml` overlay runs the same image rootless. It maps the
+invoking host user to the image's UID/GID 1000 with `keep-id`, so the
+bind-mounted workspace stays writable without changing ownership on the host.
+It also applies a private SELinux label (`:Z`) to the workspace; the label is
+ignored on hosts without SELinux.
+
+```sh
+podman info --format '{{.Host.Security.Rootless}}'  # must print true
+podman-compose version                              # must be 1.6.0 or newer
+cp .env.example .env
+podman-compose -f compose.yaml -f compose.podman.yaml up --detach --build
+```
+
+Use the `podman-compose` command directly: `podman compose` may delegate to an
+installed Docker Compose instead. The overlay sets `x-podman.in_pod: false`
+because `keep-id` cannot be combined with `--pod`.
+
+The Podman overlay fixes the image at UID/GID 1000; `DSH_UID` and `DSH_GID`
+in `.env` apply only to the Docker path. Point `DSH_WORKSPACES` at a directory
+dedicated to this deployment, because `:Z` relabels it on SELinux hosts.
+
+Stop the stack without deleting state with:
+
+```sh
+podman-compose -f compose.yaml -f compose.podman.yaml down
+```
+
 ## Configuration
 
 The main settings in `.env` are:
@@ -82,7 +117,7 @@ The main settings in `.env` are:
 | `DSH_WEB_PORT` | Port dsh listens on inside the container (the published port maps to it) | `3080` |
 | `DSH_WEB_HOST` | Concrete container address dsh binds; empty detects the container's own address | empty |
 | `DSH_PUBLIC_URL` | URL dsh advertises for the browser (display only; grants no trust) | `http://127.0.0.1:$DSH_HOST_PORT/` |
-| `DSH_WORKSPACES` | Host directory mounted as the workspace root | `./workspaces` |
+| `DSH_WORKSPACES` | Host directory mounted at `/workspace` | `./workspaces` |
 | `DSH_TRUSTED_HOSTS` | Extra browser authorities accepted by dsh | empty |
 | `DSH_SESSION_STORE` | Session history backend: `jsonl`, or `sqlite` to import existing history into SQLite on first open | `jsonl` |
 | `DSH_UID`, `DSH_GID` | Container user and group IDs | `1000` |

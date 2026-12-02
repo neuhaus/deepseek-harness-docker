@@ -15,6 +15,7 @@ services:
         IMAGE_VERSION: ${IMAGE_VERSION:-0.2.3-alpha.3-r1}
     restart: unless-stopped
     environment:
+      HOME: /workspace
       DSH_TRUSTED_HOSTS: ${DSH_TRUSTED_HOSTS:-}
       DSH_PERMISSION_MODE: ${DSH_PERMISSION_MODE:-workspace-write}
       DSH_SESSION_STORE: ${DSH_SESSION_STORE:-jsonl}
@@ -36,7 +37,11 @@ services:
       - dsh_home:/home/node/.dsh
       - type: bind
         source: ${DSH_WORKSPACES:-./workspaces}
-        target: /home/node/workspaces
+        target: /workspace
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=512m
+    shm_size: "1gb"
     security_opt:
       - no-new-privileges:true
     cap_drop:
