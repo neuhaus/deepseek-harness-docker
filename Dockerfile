@@ -2,8 +2,9 @@
 
 # dsh 0.3.0 requires Node ^24.22.3 || >=26.13.1. Pin the exact known-good
 # build: the require-builtin addon probes V8 internals, so a floating Node
-# patch can break startup without any dsh change.
-ARG NODE_IMAGE=node:24.22.3-bookworm-slim
+# patch can break startup without any dsh change. Trixie supplies glibc 2.41
+# for newer prebuilt binaries run from the agent workspace.
+ARG NODE_IMAGE=node:24.22.3-trixie-slim
 FROM ${NODE_IMAGE}
 
 ARG DSH_VERSION=0.3.0-rc.2
