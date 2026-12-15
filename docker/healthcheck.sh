@@ -4,6 +4,14 @@ set -eu
 
 port=${DSH_WEB_PORT:-3080}
 
+# When native Computer Use is enabled the graphical session is part of the
+# service: an unreachable Xvfb display means the agent cannot operate anything.
+if [ "${DSH_WITH_CUA:-0}" = "1" ]; then
+  display=${DSH_DESKTOP_DISPLAY:-:99}
+  command -v xdpyinfo >/dev/null 2>&1 || exit 1
+  xdpyinfo -display "$display" >/dev/null 2>&1 || exit 1
+fi
+
 # dsh rejects wildcard binds and serves on the container's own address, so
 # probe that address rather than loopback. An explicit DSH_WEB_HOST wins;
 # otherwise enumerate this container's non-internal IPv4 addresses, matching

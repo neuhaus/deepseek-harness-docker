@@ -20,6 +20,10 @@ local control plane:
 - Do not mount the Docker socket, host root, or an entire home directory.
 - Do not attach untrusted containers to the service network.
 - Use narrowly scoped, revocable provider credentials.
+- Native Computer Use controls the container's X11 desktop. The desktop is not
+  published over VNC and must stay inside the container. With
+  `DSH_WITH_BROWSER=1`, Chromium runs with `--no-sandbox`; treat pages the
+  agent visits as potentially hostile.
 
 The container runs as a non-root user with dropped capabilities and
 `no-new-privileges`. These controls reduce impact, but they do not make hostile

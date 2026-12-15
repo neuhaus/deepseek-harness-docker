@@ -3,7 +3,9 @@
 set -Eeuo pipefail
 
 image=${1:-dsh-docker:smoke}
-expected_version=${DSH_EXPECTED_VERSION:-0.2.3-alpha.3}
+expected_version=${DSH_EXPECTED_VERSION:-0.3.0-rc.2}
+smoke_with_cua=${SMOKE_WITH_CUA:-1}
+smoke_with_browser=${SMOKE_WITH_BROWSER:-0}
 container="dsh-docker-smoke-${RANDOM}-$$"
 volume="${container}-home"
 workspace_dir=$(mktemp -d)
@@ -16,6 +18,11 @@ loopback_cookie=''
 if (( smoke_uid == 0 || smoke_gid == 0 )); then
   smoke_uid=1000
   smoke_gid=1000
+fi
+
+if [[ "$smoke_with_browser" == 1 && "$smoke_with_cua" != 1 ]]; then
+  echo '[smoke] SMOKE_WITH_BROWSER=1 requires SMOKE_WITH_CUA=1' >&2
+  exit 1
 fi
 
 log() {
@@ -128,6 +135,8 @@ docker build \
   --build-arg DSH_UID="$smoke_uid" \
   --build-arg DSH_GID="$smoke_gid" \
   --build-arg DSH_WITH_PYTHON=1 \
+  --build-arg DSH_WITH_CUA="$smoke_with_cua" \
+  --build-arg DSH_WITH_BROWSER="$smoke_with_browser" \
   --tag "$image" .
 
 log 'checking pinned dsh and non-root execution'
@@ -230,6 +239,8 @@ log 'starting the Web profile on a published loopback port with trusted hosts'
 docker run --detach \
   --name "$container" \
   --env 'HOME=/workspace' \
+  --env "DSH_WITH_CUA=$smoke_with_cua" \
+  --env "DSH_WITH_BROWSER=$smoke_with_browser" \
   --env 'DSH_TRUSTED_HOSTS=smoke.example,smoke-alt.example:8443' \
   --env 'DSH_HOST_PORT=3080' \
   --publish 127.0.0.1::3080 \
@@ -266,6 +277,27 @@ docker exec "$container" test -w /home/node/.dsh
 probe_path=/workspace/.dsh-smoke-probe
 docker exec "$container" sh -c "printf smoke >$probe_path"
 [[ "$(docker exec "$container" id -u)" != 0 ]]
+
+if [[ "$smoke_with_cua" == 1 ]]; then
+  log 'checking the native Computer Use desktop'
+  docker exec "$container" xdpyinfo -display "${SMOKE_DISPLAY:-:99}" >/dev/null
+  docker exec "$container" sh -c 'ps -ef | grep -q "[X]vfb"'
+  if docker logs "$container" 2>&1 | grep -Eq 'cua-linux.*(failed to import|did not activate)'; then
+    log 'the native Computer Use provider did not activate'
+    docker logs "$container" >&2
+    exit 1
+  fi
+  if [[ "$smoke_with_browser" == 1 ]]; then
+    log 'checking Chromium in the CUA desktop'
+    for _ in $(seq 1 30); do
+      if docker exec "$container" sh -c 'ps -ef | grep -q "[c]hromium"'; then
+        break
+      fi
+      sleep 0.5
+    done
+    docker exec "$container" sh -c 'ps -ef | grep -q "[c]hromium"'
+  fi
+fi
 
 trusted_cookie=$(mint_cookie smoke.example)
 [[ -n "$trusted_cookie" ]]

@@ -18,8 +18,15 @@ services:
     build:
       context: .
       args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:24.22.3-bookworm-slim}
+        DSH_VERSION: ${DSH_VERSION:-0.3.0-rc.2}
+        PNPM_VERSION: ${PNPM_VERSION:-11.7.0}
         DSH_UID: 1000
         DSH_GID: 1000
+        DSH_WITH_PYTHON: ${DSH_WITH_PYTHON:-1}
+        DSH_WITH_CUA: ${DSH_WITH_CUA:-1}
+        DSH_WITH_BROWSER: ${DSH_WITH_BROWSER:-0}
+        IMAGE_VERSION: ${IMAGE_VERSION:-0.3.0-rc.2-r1}
     userns_mode: "keep-id:uid=1000,gid=1000"
     volumes:
       - dsh_home:/home/node/.dsh

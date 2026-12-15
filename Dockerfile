@@ -1,13 +1,20 @@
 # syntax=docker/dockerfile:1.7
 
-# dsh 0.2.3 requires Node ^24.22.3 || >=26.13.1. Pin the exact known-good
+# dsh 0.3.0 requires Node ^24.22.3 || >=26.13.1. Pin the exact known-good
 # build: the require-builtin addon probes V8 internals, so a floating Node
 # patch can break startup without any dsh change.
 ARG NODE_IMAGE=node:24.22.3-bookworm-slim
 FROM ${NODE_IMAGE}
 
-ARG DSH_VERSION=0.2.3-alpha.3
+ARG DSH_VERSION=0.3.0-rc.2
 ARG PNPM_VERSION=11.7.0
+
+# Native Computer Use on Linux needs a graphical session even though the
+# container itself stays headless: Xvfb + Openbox + D-Bus/AT-SPI. Chromium is
+# a separate opt-in application inside that desktop, not a browser-automation
+# provider.
+ARG DSH_WITH_CUA=1
+ARG DSH_WITH_BROWSER=0
 
 # Keep a full Python toolchain (interpreter, pip, venv, and a `python`/`pip`
 # alias) in the runtime image so agents can run Python inside the
@@ -17,11 +24,15 @@ ARG PNPM_VERSION=11.7.0
 ARG DSH_WITH_PYTHON=1
 
 ENV DSH_HOME=/home/node/.dsh \
+    DSH_VERSION=${DSH_VERSION} \
+    DSH_WITH_CUA=${DSH_WITH_CUA} \
+    DSH_WITH_BROWSER=${DSH_WITH_BROWSER} \
     DSH_WEB_PORT=3080 \
     PNPM_HOME=/home/node/.dsh/pnpm \
     NPM_CONFIG_CACHE=/home/node/.dsh/cache/npm \
     XDG_CACHE_HOME=/home/node/.dsh/cache \
     XDG_CONFIG_HOME=/home/node/.dsh/config \
+    XDG_STATE_HOME=/home/node/.dsh/state \
     PATH=/home/node/.dsh/pnpm:${PATH}
 
 # Load the prebuilt addon in place. Copying it to a /tmp cache adds a runtime
@@ -35,6 +46,10 @@ ENV NARB_DISABLE_NATIVE_CACHE=1
 # the `python`/`pip` aliases) stays available for the agent workspaces.
 RUN set -eux; \
     export DEBIAN_FRONTEND=noninteractive; \
+    if [ "${DSH_WITH_BROWSER}" = "1" ] && [ "${DSH_WITH_CUA}" != "1" ]; then \
+      echo 'error: DSH_WITH_BROWSER=1 requires DSH_WITH_CUA=1' >&2; \
+      exit 1; \
+    fi; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
       bash \
@@ -51,6 +66,31 @@ RUN set -eux; \
       python3-venv \
       ripgrep \
       tini; \
+    if [ "${DSH_WITH_CUA}" = "1" ]; then \
+      apt-get install -y --no-install-recommends \
+        at-spi2-core \
+        dbus-x11 \
+        imagemagick \
+        libx11-6 \
+        libxcb-shm0 \
+        libxi6 \
+        libxkbcommon0 \
+        openbox \
+        x11-utils \
+        xdg-utils \
+        xfonts-base \
+        xkb-data \
+        xterm \
+        xvfb; \
+    fi; \
+    if [ "${DSH_WITH_BROWSER}" = "1" ]; then \
+      apt-get install -y --no-install-recommends \
+        chromium \
+        fonts-liberation; \
+    fi; \
+    if [ "${DSH_WITH_CUA}" = "1" ]; then \
+      dbus-uuidgen --ensure=/etc/machine-id; \
+    fi; \
     npm install --global --no-audit --no-fund \
       --allow-scripts=@deepseek-ai/dsh-subprocess-local,koffi,node-pty,@google/genai,protobufjs \
       "pnpm@${PNPM_VERSION}" \
@@ -92,6 +132,7 @@ RUN set -eux; \
       /home/node/.dsh/cache/npm \
       /home/node/.dsh/config \
       /home/node/.dsh/pnpm \
+      /home/node/.dsh/state \
       /workspace; \
     chown -R "${DSH_UID}:${DSH_GID}" /home/node /workspace
 
@@ -99,20 +140,31 @@ COPY --chmod=0755 docker/entrypoint.sh /usr/local/bin/dsh-entrypoint
 COPY --chmod=0755 docker/healthcheck.sh /usr/local/bin/dsh-healthcheck
 
 USER ${DSH_UID}:${DSH_GID}
+
+# Bake the Linux Cua Driver provider into the default web profile so a fresh
+# dsh_home volume does not need a network install at first start. The
+# entrypoint repeats this check for volumes created by an older image.
+RUN if [ "${DSH_WITH_CUA}" = "1" ]; then \
+      HOME=/home/node dsh plugin --profile web add \
+        "@deepseek-ai/dsh-experimental-computer-use-cua-driver-native@${DSH_VERSION}" \
+        --store-dir /home/node/.dsh/pnpm/store; \
+    fi
+
 WORKDIR /workspace
+ENV HOME=/workspace
 
 EXPOSE 3080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD ["dsh-healthcheck"]
 
-ARG IMAGE_VERSION=0.2.3-alpha.3-r1
+ARG IMAGE_VERSION=0.3.0-rc.2-r1
 
 LABEL org.opencontainers.image.title="dsh-docker" \
-      org.opencontainers.image.description="Minimal, secure-by-default Docker deployment for DeepSeek Harness" \
+      org.opencontainers.image.description="Secure-by-default Docker deployment for DeepSeek Harness with optional Linux Computer Use" \
       org.opencontainers.image.source="https://github.com/Sovea/dsh-docker" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.version="${IMAGE_VERSION}"
 
-ENTRYPOINT ["tini", "--", "dsh-entrypoint"]
+ENTRYPOINT ["tini", "-g", "--", "dsh-entrypoint"]
 CMD ["web"]

@@ -7,12 +7,14 @@ services:
       context: .
       args:
         NODE_IMAGE: ${NODE_IMAGE:-node:24.22.3-bookworm-slim}
-        DSH_VERSION: ${DSH_VERSION:-0.2.3-alpha.3}
+        DSH_VERSION: ${DSH_VERSION:-0.3.0-rc.2}
         PNPM_VERSION: ${PNPM_VERSION:-11.7.0}
         DSH_UID: ${DSH_UID:-1000}
         DSH_GID: ${DSH_GID:-1000}
         DSH_WITH_PYTHON: ${DSH_WITH_PYTHON:-1}
-        IMAGE_VERSION: ${IMAGE_VERSION:-0.2.3-alpha.3-r1}
+        DSH_WITH_CUA: ${DSH_WITH_CUA:-1}
+        DSH_WITH_BROWSER: ${DSH_WITH_BROWSER:-0}
+        IMAGE_VERSION: ${IMAGE_VERSION:-0.3.0-rc.2-r1}
     restart: unless-stopped
     environment:
       HOME: /workspace
@@ -20,6 +22,8 @@ services:
       DSH_PERMISSION_MODE: ${DSH_PERMISSION_MODE:-workspace-write}
       DSH_SESSION_STORE: ${DSH_SESSION_STORE:-jsonl}
       DSH_TELEMETRY_DISABLED: ${DSH_TELEMETRY_DISABLED:-1}
+      DSH_WITH_CUA: ${DSH_WITH_CUA:-1}
+      DSH_WITH_BROWSER: ${DSH_WITH_BROWSER:-0}
       # The host loopback port the browser uses. dsh binds the container's own
       # address, so the entrypoint advertises this port as --public-url; the
       # printed URL would otherwise be the container address, unreachable here.

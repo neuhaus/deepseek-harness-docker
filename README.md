@@ -33,6 +33,10 @@ The project follows the upstream
   helper process is involved.
 - Runs rootless under Podman with a `keep-id` user mapping and a
   SELinux-labelled workspace through `compose.podman.yaml`.
+- Runs native Computer Use on Linux with a private Xvfb + Openbox desktop,
+  D-Bus/AT-SPI, and the Cua Driver provider. Disable it with `DSH_WITH_CUA=0`.
+- Optionally installs Chromium as a normal X11 application inside the CUA
+  desktop with `DSH_WITH_BROWSER=1`.
 
 ## Requirements
 
@@ -75,7 +79,9 @@ Common commands:
 ```sh
 docker compose logs --follow dsh  # Follow service logs
 docker compose down               # Stop without deleting state
-./scripts/smoke-test.sh            # Run the end-to-end smoke test
+./scripts/smoke-test.sh            # CUA image, no Chromium
+SMOKE_WITH_BROWSER=1 ./scripts/smoke-test.sh  # also build and check Chromium
+SMOKE_WITH_CUA=0 ./scripts/smoke-test.sh      # minimal image, no desktop
 ```
 
 ### Rootless Podman
@@ -107,6 +113,49 @@ Stop the stack without deleting state with:
 podman-compose -f compose.yaml -f compose.podman.yaml down
 ```
 
+### Native Computer Use (Linux)
+
+`DSH_WITH_CUA=1` (the default) starts a private X11 desktop before dsh: Xvfb,
+Openbox, a D-Bus session, AT-SPI, and the
+`@deepseek-ai/dsh-experimental-computer-use-cua-driver-native` provider. The
+entrypoint writes a profile overlay that mounts the computer-use registry and
+the Linux provider directly; the shipped Web composition only does this for
+macOS and Windows. The macOS/Windows CUA UI stays disabled, so `DSH_WITH_CUA`
+is the switch.
+
+Cua Driver operates windows, screenshots, the mouse, and the keyboard directly
+through X11 and AT-SPI. This deployment does not install Playwright and does
+not configure a browser debugging/CDP endpoint.
+
+The image bakes the provider into the default `web` profile. If the
+`dsh_home` volume predates it, the entrypoint installs the provider on first
+start, which needs network access once. A model route that accepts image input
+is required for screenshots.
+
+The desktop is private to the container. No VNC port is published; the only
+published port remains the Web UI on host loopback. Set `DSH_WITH_CUA=0` to
+restore the previous minimal image.
+
+### Optional Chromium
+
+`DSH_WITH_BROWSER=1` requires `DSH_WITH_CUA=1` and rebuilds the image with
+Debian Chromium. The entrypoint starts Chromium as an ordinary X11 window on
+the CUA desktop; the agent operates it through native Computer Use like any
+other application.
+
+```sh
+sed -i 's/^DSH_WITH_BROWSER=.*/DSH_WITH_BROWSER=1/' .env
+docker compose up --detach --build
+```
+
+Chromium runs with `--no-sandbox` because the service drops all capabilities
+and enables `no-new-privileges`. That weakens the browser sandbox; treat pages
+the agent visits as potentially hostile. The browser profile is stored under
+`/home/node/.dsh/chromium` on the state volume.
+
+This is native Computer Use, not Playwright. No separate browser-automation MCP
+server is installed and no remote debugging port is exposed.
+
 ## Configuration
 
 The main settings in `.env` are:
@@ -122,6 +171,10 @@ The main settings in `.env` are:
 | `DSH_SESSION_STORE` | Session history backend: `jsonl`, or `sqlite` to import existing history into SQLite on first open | `jsonl` |
 | `DSH_UID`, `DSH_GID` | Container user and group IDs | `1000` |
 | `DSH_WITH_PYTHON` | Keep a full Python toolchain (`python3`, `pip`, `venv`, plus `python`/`pip` aliases) in the image so agents can run Python inside the workspaces (`1` to keep, `0` to strip it out) | `1` |
+| `DSH_WITH_CUA` | Install and start the Linux Xvfb + Openbox + AT-SPI desktop and the native Cua Driver Computer Use provider (`1` on, `0` off) | `1` |
+| `DSH_WITH_BROWSER` | Install Chromium and launch it inside the CUA desktop; requires `DSH_WITH_CUA=1` | `0` |
+| `DSH_DESKTOP_DISPLAY` | X11 display name used by the CUA desktop | `:99` |
+| `DSH_DESKTOP_WIDTH`, `DSH_DESKTOP_HEIGHT`, `DSH_DESKTOP_DEPTH` | Xvfb screen geometry | `1920`, `1080`, `24` |
 | `DEEPSEEK_API_KEY` | Optional provider API key | empty |
 
 `DSH_TRUSTED_HOSTS` accepts comma-separated `host` or `host:port` values. Do
