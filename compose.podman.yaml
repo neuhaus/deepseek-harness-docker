@@ -18,9 +18,9 @@ services:
     build:
       context: .
       args:
-        NODE_IMAGE: ${NODE_IMAGE:-node:24.22.3-trixie-slim}
+        NODE_IMAGE: ${NODE_IMAGE:-node:26.15.0-trixie-slim}
         DSH_VERSION: ${DSH_VERSION:-0.3.0-rc.2}
-        PNPM_VERSION: ${PNPM_VERSION:-11.7.0}
+        PNPM_VERSION: ${PNPM_VERSION:-12.29.0}
         DSH_UID: 1000
         DSH_GID: 1000
         DSH_WITH_PYTHON: ${DSH_WITH_PYTHON:-1}
