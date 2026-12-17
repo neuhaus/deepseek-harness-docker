@@ -7,7 +7,7 @@
 ARG NODE_IMAGE=node:26.15.0-trixie-slim
 FROM ${NODE_IMAGE}
 
-ARG DSH_VERSION=0.3.0-rc.2
+ARG DSH_VERSION=0.3.0-rc.3
 ARG PNPM_VERSION=12.29.0
 
 # Native Computer Use on Linux needs a graphical session even though the
@@ -93,7 +93,7 @@ RUN set -eux; \
       dbus-uuidgen --ensure=/etc/machine-id; \
     fi; \
     npm install --global --no-audit --no-fund \
-      --allow-scripts=@deepseek-ai/dsh-subprocess-local,koffi,node-pty,@google/genai,protobufjs \
+      --allow-scripts=@deepseek-ai/dsh-subprocess-local,koffi,node-pty,@google/genai,protobufjs,pnpm \
       "pnpm@${PNPM_VERSION}" \
       "@deepseek-ai/dsh@${DSH_VERSION}"; \
     node -e " \
@@ -159,7 +159,7 @@ EXPOSE 3080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD ["dsh-healthcheck"]
 
-ARG IMAGE_VERSION=0.3.0-rc.2-r1
+ARG IMAGE_VERSION=0.3.0-rc.3-r1
 
 LABEL org.opencontainers.image.title="dsh-docker" \
       org.opencontainers.image.description="Secure-by-default Docker deployment for DeepSeek Harness with optional Linux Computer Use" \

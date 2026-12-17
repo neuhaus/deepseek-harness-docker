@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 
 image=${1:-dsh-docker:smoke}
-expected_version=${DSH_EXPECTED_VERSION:-0.3.0-rc.2}
+expected_version=${DSH_EXPECTED_VERSION:-0.3.0-rc.3}
 smoke_with_cua=${SMOKE_WITH_CUA:-1}
 smoke_with_browser=${SMOKE_WITH_BROWSER:-0}
 container="dsh-docker-smoke-${RANDOM}-$$"
